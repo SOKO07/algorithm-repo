@@ -10,7 +10,7 @@ Bug2, 동적 창 접근법)을 같은 조건에서 비교한다. 계획은 [ROAD
 ## 환경
 
 - Python 3.13에서 확인했다. 시뮬레이터, 알고리즘, 튜닝은 표준 라이브러리만 쓴다.
-- 그림을 그리는 `plot_traj.py`만 matplotlib이 필요하다 (3.10.3에서 확인).
+- 그림을 그리는 `plot_traj.py`, `plot_results.py`만 matplotlib이 필요하다 (3.10.3에서 확인).
 
 ```bash
 pip install matplotlib
@@ -37,6 +37,9 @@ src/plot_traj.py       대표 궤적 그림 생성 (matplotlib 필요)
 src/reference.py       A* 기준 최단 경로 길이 (비교 대상 아님, 자 역할)
 src/run_experiment.py  본실험 실행기 (이어 돌리기, 타이밍 모드)
 src/summarize.py       결과 CSV 요약 (Wilson 구간, McNemar)
+src/run_sweep.py       난이도 스윕 (cluttered 장애물 수 20~60)
+src/plot_results.py    본실험·스윕 그래프 (matplotlib 필요)
+results/               본실험·타이밍·스윕 CSV와 요약
 figures/               생성된 그림 (fig_wall.png, fig_traj_*.png)
 src/check_straight.py  직진 더미를 평가 시드에서 돌려 보는 점검 스크립트
 tests/test_sim.py      시뮬레이터 단위 테스트
@@ -45,6 +48,7 @@ tests/test_bug2.py     Bug2 단위 테스트
 tests/test_dwa.py      DWA 단위 테스트
 tests/test_reference.py   A* 기준선 테스트
 tests/test_summarize.py   요약 통계 함수 테스트
+tests/test_sweep.py       스윕 시드 분리·지도 수 테스트
 ```
 
 ## 실행
@@ -55,7 +59,7 @@ tests/test_summarize.py   요약 통계 함수 테스트
 python -m unittest discover -s tests -v
 ```
 
-35개 테스트가 모두 `ok`여야 한다. 수 초 걸린다.
+37개 테스트가 모두 `ok`여야 한다. 수 초 걸린다.
 
 ### 2. 지도 생성 확인
 
@@ -147,6 +151,24 @@ python src/summarize.py smoke.csv
 본실험 약 18분, 타이밍 약 3분 걸렸다. 저장소의 `results/`에는 그 결과(`main.csv`, `timing.csv`, `summary.md`)가
 들어 있다. **처음부터 다시 만들려면 먼저 `results/` 폴더를 지우거나 다른 `--out` 경로를 쓴다.** 이미 CSV에 있는
 실행은 건너뛰기 때문이다. 도착·충돌·거리·스텝은 같은 값이 나오고 계산 시간만 환경에 따라 달라진다.
+
+### 9. 난이도 스윕
+
+```bash
+python src/run_sweep.py --out results/sweep.csv
+```
+
+장애물 20~60개의 cluttered 지도(레벨당 40개, 시드 2000부터)에서 세 알고리즘을 한 번씩 실행한다. 우리 환경에서
+136초 걸렸다. 본실험처럼 이어 돌릴 수 있으므로, 처음부터 다시 만들려면 기존 CSV를 지우거나 다른 경로를 쓴다.
+
+### 10. 결과 그래프
+
+```bash
+python src/plot_results.py
+```
+
+`results/main.csv`와 `results/sweep.csv`를 읽어 `figures/`에 `fig_rates.png`, `fig_sweep.png`, `fig_cost.png`,
+`fig_path_ratio.png`를 만든다. matplotlib이 필요하다.
 
 ## 설정값
 
