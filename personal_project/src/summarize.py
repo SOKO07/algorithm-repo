@@ -132,20 +132,28 @@ def table_cost(rows, kinds):
     return out
 
 
-def table_paired(rows):
+def fmt_p(p):
+    return "<0.0001" if p < 0.0001 else f"{p:.4f}"
+
+
+def table_paired(rows, kinds):
     maps = by_map(rows)
-    out = ["", "### 3. 도착 여부의 짝 비교 (정확 McNemar 검정)", "",
-           "| 비교 | A만 도착 | B만 도착 | p 값 |", "|---|---:|---:|---:|"]
-    for i, a in enumerate(ALGOS):
-        for b in ALGOS[i + 1:]:
-            only_a = only_b = 0
-            for m in maps.values():
-                if a in m and b in m:
-                    ra, rb = m[a]["outcome"] == "arrived", m[b]["outcome"] == "arrived"
-                    only_a += ra and not rb
-                    only_b += rb and not ra
-            out.append(f"| {a} vs {b} | {only_a} | {only_b} | "
-                       f"{mcnemar_exact(only_a, only_b):.4f} |")
+    out = ["", "### 3. 도착 여부의 짝 비교 (정확 McNemar 검정, 다중 비교 보정 없음)", "",
+           "| 지도 유형 | 비교 (A vs B) | A만 도착 | B만 도착 | p 값 |",
+           "|---|---|---:|---:|---:|"]
+    for kind in list(kinds) + ["전체"]:
+        sel = [m for (k, _), m in maps.items() if kind == "전체" or k == kind]
+        for i, a in enumerate(ALGOS):
+            for b in ALGOS[i + 1:]:
+                only_a = only_b = 0
+                for m in sel:
+                    if a in m and b in m:
+                        ra = m[a]["outcome"] == "arrived"
+                        rb = m[b]["outcome"] == "arrived"
+                        only_a += ra and not rb
+                        only_b += rb and not ra
+                out.append(f"| {kind} | {a} vs {b} | {only_a} | {only_b} | "
+                           f"{fmt_p(mcnemar_exact(only_a, only_b))} |")
     return out
 
 
@@ -176,7 +184,7 @@ def main():
              f"분석한 행 {len(rows)}개, 풀 수 없어 제외된 지도 {rejected}개", ""]
     lines += table_rates(rows, kinds)
     lines += table_quality(rows, kinds)
-    lines += table_paired(rows)
+    lines += table_paired(rows, kinds)
     if args.timing:
         lines += table_timing(args.timing)
     lines += table_cost(rows, kinds)

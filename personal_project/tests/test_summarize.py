@@ -38,6 +38,10 @@ class SummarizeTest(unittest.TestCase):
         self.assertIn("1.000", text)
         self.assertIn("| open | APF | 2 | 200 | 0.200 | 1.000 |", text)
 
+    def test_small_p_values_are_not_printed_as_zero(self):
+        self.assertEqual(summarize.fmt_p(1e-30), "<0.0001")
+        self.assertEqual(summarize.fmt_p(0.125), "0.1250")
+
 
 if __name__ == "__main__":
     unittest.main()
