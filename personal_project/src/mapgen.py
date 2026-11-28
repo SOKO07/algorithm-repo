@@ -20,6 +20,9 @@ KINDS = ("open", "cluttered", "corridor")
 # Seed ranges keep tuning and evaluation maps disjoint.
 TUNE_SEEDS = range(0, 50)
 EVAL_SEEDS = range(1000, 1300)
+# Fresh evaluation seeds for version 2 (fixed DWA).  Version 1 results were seen,
+# so the fix is judged on maps that played no part in finding or choosing it.
+EVAL2_SEEDS = range(3000, 3300)
 
 
 @dataclass

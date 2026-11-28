@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>충돌 회피 실패 사례</title>
+<style>
+  :root { --ink:#222; --muted:#666; --line:#d8d8d8; --bg:#fcfcfb; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--ink);
+         font:15px/1.55 system-ui, "Malgun Gothic", sans-serif; }
+  main { max-width:960px; margin:0 auto; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  p.sub { margin:0 0 12px; color:var(--muted); }
+  nav { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  button { font:inherit; padding:6px 10px; border:1px solid var(--line);
+           background:#fff; border-radius:6px; cursor:pointer; }
+  button[aria-pressed="true"] { border-color:var(--ink); font-weight:700; }
+  .layout { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
+  canvas { width:100%; max-width:600px; aspect-ratio:1; background:#fff;
+           border:1px solid var(--line); border-radius:6px; }
+  aside { flex:1; min-width:260px; }
+  .controls { display:flex; gap:8px; align-items:center; margin:10px 0;
+              max-width:600px; }
+  .controls input[type=range] { flex:1; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  td, th { border-bottom:1px solid var(--line); padding:5px 4px; text-align:left; }
+  .swatch { display:inline-block; width:12px; height:12px; border-radius:3px;
+            margin-right:6px; vertical-align:-1px; }
+  .legend { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>충돌 회피 실패 사례</h1>
+  <p class="sub">평가 지도에서 기록한 경로를 재생한다. 검은 사각형은 출발점, 별은 목표점이다.</p>
+  <nav id="cases"></nav>
+  <div class="layout">
+    <div style="flex:2; min-width:280px; max-width:600px;">
+      <canvas id="view" width="900" height="900"
+              aria-label="지도 위에서 세 알고리즘의 경로를 재생하는 그림"></canvas>
+      <div class="controls">
+        <button id="play">재생</button>
+        <input id="step" type="range" min="0" max="3000" value="0" aria-label="스텝">
+        <select id="speed" aria-label="재생 속도">
+          <option value="4">1x</option><option value="12" selected>3x</option>
+          <option value="32">8x</option><option value="96">24x</option>
+        </select>
+      </div>
+    </div>
+    <aside>
+      <h2 id="title" style="font-size:17px; margin:0 0 6px;"></h2>
+      <p id="text"></p>
+      <p class="legend" id="meta"></p>
+      <table>
+        <thead><tr><th>표시</th><th>결과</th><th>목표까지</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="legend">옅은 원: 강조한 알고리즘의 센서 범위. APF 사례의 화살표는 파랑 = 목표가 당기는 힘,
+        빨강 = 장애물과 경계가 미는 힘의 방향이다(길이는 고정, 크기는 아래 숫자).</p>
+      <p class="legend" id="force"></p>
+    </aside>
+  </div>
+</main>
+<script>
+const D = /*DATA*/null;
+const COLOR = {APF:"#d95f02", Bug2:"#1b9e77", DWA:"#7570b3"};
+const NAMES = ["APF","Bug2","DWA"];
+const RESULT = {arrived:"도착", timeout:"타임아웃", collision:"충돌"};
+const cv = document.getElementById("view"), g = cv.getContext("2d");
+const slider = document.getElementById("step"), playBtn = document.getElementById("play");
+let cur = null, step = 0, playing = false, shown = {};
+
+const S = v => v / (D.size[0] + 4) * cv.width;
+const X = x => S(x + 2), Y = y => cv.height - S(y + 2);
+
+// index of the last stored sample at or before simulation step s
+function at(run, s) {
+  let lo = 0, hi = run.index.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (run.index[m] <= s) lo = m; else hi = m - 1; }
+  return lo;
+}
+function circle(x, y, r, fill, stroke) {
+  g.beginPath(); g.arc(X(x), Y(y), r, 0, Math.PI * 2);
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1.5; g.stroke(); }
+}
+function trail(run, i, color, width, dash) {
+  g.beginPath(); g.setLineDash(dash || []);
+  run.path.slice(0, i + 1).forEach((p, k) => k ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])));
+  g.strokeStyle = color; g.lineWidth = width; g.stroke(); g.setLineDash([]);
+}
+function arrow(x, y, dx, dy, color) {
+  const n = Math.hypot(dx, dy); if (n < 1e-6) return;
+  const len = 70, ux = dx / n, uy = -dy / n, ax = X(x), ay = Y(y),
+        bx = ax + ux * len, by = ay + uy * len;
+  g.strokeStyle = g.fillStyle = color; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+  g.beginPath(); g.moveTo(bx + ux * 12, by + uy * 12);
+  g.lineTo(bx - uy * 8, by + ux * 8); g.lineTo(bx + uy * 8, by - ux * 8); g.fill();
+}
+function draw() {
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.strokeStyle = "#222"; g.lineWidth = 2;
+  g.strokeRect(X(0), Y(D.size[1]), S(D.size[0]), S(D.size[1]));
+  cur.obstacles.forEach(o => circle(o[0], o[1], S(o[2]), "#a5a5a5"));
+  g.fillStyle = "#000"; g.fillRect(X(D.start[0]) - 8, Y(D.start[1]) - 8, 16, 16);
+  g.font = "34px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#d9a400"; g.fillText("★", X(D.goal[0]), Y(D.goal[1]));
+
+  if (cur.ghost && shown.ghost) trail(cur.ghost, at(cur.ghost, step), "#0b5c45", 3, [10, 8]);
+  // the focus algorithm is drawn last so it stays on top
+  NAMES.slice().sort((a, b) => (a === cur.focus) - (b === cur.focus)).forEach(n => {
+    if (!shown[n]) return;
+    const r = cur.runs[n], i = at(r, step), p = r.path[i], focus = n === cur.focus;
+    g.globalAlpha = focus ? 1 : 0.55;
+    trail(r, i, COLOR[n], focus ? 4.5 : 3);
+    if (focus) circle(p[0], p[1], S(D.sense), "rgba(0,0,0,0.04)", "rgba(0,0,0,0.25)");
+    circle(p[0], p[1], Math.max(S(D.radius), 7), COLOR[n], "#000");
+    g.globalAlpha = 1;
+  });
+  const f = cur.runs.APF.forces, force = document.getElementById("force");
+  force.textContent = "";
+  if (f && shown.APF) {
+    const i = at(cur.runs.APF, step), v = f[i], p = cur.runs.APF.path[i];
+    arrow(p[0], p[1], v[0], v[1], "#1f5fd0");
+    arrow(p[0], p[1], v[2], v[3], "#c62828");
+    force.textContent = `APF 힘 크기: 인력 ${Math.hypot(v[0], v[1]).toFixed(2)}, 척력 ` +
+      `${Math.hypot(v[2], v[3]).toFixed(2)}, 합력 ${Math.hypot(v[0] + v[2], v[1] + v[3]).toFixed(2)}`;
+  }
+  NAMES.forEach(n => {
+    const r = cur.runs[n], p = r.path[at(r, step)];
+    document.getElementById("d-" + n).textContent =
+      Math.hypot(D.goal[0] - p[0], D.goal[1] - p[1]).toFixed(1);
+  });
+  document.getElementById("meta").textContent =
+    `${cur.kind} 지도, 시드 ${cur.seed} · 스텝 ${step} / ${slider.max}` +
+    (step > 3000 ? " · 본실험 제한(3000) 초과 구간" : "");
+}
+function row(key, label, color, result) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td><label><input type="checkbox" checked> <span class="swatch" style="background:${color}"></span>${label}</label></td><td>${result}</td><td id="d-${key}">-</td>`;
+  tr.querySelector("input").onchange = e => { shown[key] = e.target.checked; draw(); };
+  document.getElementById("rows").appendChild(tr);
+  shown[key] = true;
+}
+function select(k) {
+  cur = D.cases[k]; step = 0; setPlaying(false);
+  document.querySelectorAll("#cases button").forEach((b, i) => b.setAttribute("aria-pressed", i === k));
+  document.getElementById("title").textContent = cur.title;
+  document.getElementById("text").textContent = cur.text;
+  const rows = document.getElementById("rows"); rows.innerHTML = ""; shown = {};
+  NAMES.forEach(n => row(n, n + (n === cur.focus ? " (강조)" : ""), COLOR[n],
+    `${RESULT[cur.runs[n].outcome]} · ${cur.runs[n].steps}스텝` +
+    (cur.runs[n].extended ? " (제한 4배)" : "")));
+  if (cur.ghost) {
+    row("ghost", "Bug2 반대쪽 (진단)", "#0b5c45", RESULT[cur.ghost.outcome]);
+    document.getElementById("d-ghost").textContent = "";
+  }
+  slider.max = Math.max(...NAMES.map(n => cur.runs[n].steps)); slider.value = 0;
+  draw();
+}
+function setPlaying(v) { playing = v; playBtn.textContent = v ? "일시정지" : "재생"; }
+playBtn.onclick = () => {
+  if (!playing && step >= +slider.max) step = 0;
+  setPlaying(!playing);
+};
+slider.oninput = () => { step = +slider.value; setPlaying(false); draw(); };
+function tick() {
+  if (playing) {
+    step = Math.min(+slider.max, step + +document.getElementById("speed").value);
+    slider.value = step; draw();
+    if (step >= +slider.max) setPlaying(false);
+  }
+  requestAnimationFrame(tick);
+}
+D.cases.forEach((c, i) => {
+  const b = document.createElement("button"); b.textContent = c.title; b.onclick = () => select(i);
+  document.getElementById("cases").appendChild(b);
+});
+select(0); tick();
+</script>
+</body>
+</html>

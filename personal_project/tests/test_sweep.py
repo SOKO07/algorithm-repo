@@ -14,6 +14,12 @@ class SweepTest(unittest.TestCase):
         self.assertFalse(sweep & set(mapgen.TUNE_SEEDS))
         self.assertFalse(sweep & set(mapgen.EVAL_SEEDS))
 
+    def test_version2_seeds_are_unused_elsewhere(self):
+        used = (set(mapgen.TUNE_SEEDS) | set(mapgen.EVAL_SEEDS)
+                | set(run_sweep.SWEEP_SEEDS))
+        self.assertFalse(used & set(mapgen.EVAL2_SEEDS))
+        self.assertFalse((used | set(mapgen.EVAL2_SEEDS)) & set(run_sweep.SWEEP2_SEEDS))
+
     def test_yields_requested_number_of_solvable_maps(self):
         got = list(run_sweep.sweep_maps(20, 3))
         solvable = [m for _, m in got if m is not None]

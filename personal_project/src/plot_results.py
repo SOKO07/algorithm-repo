@@ -2,7 +2,8 @@
 
 Usage (from personal_project/):
 
-    python src/plot_results.py
+    python src/plot_results.py          # version 1
+    python src/plot_results.py --v2     # results/v2 -> figures/v2
 
 Reads results/main.csv and results/sweep.csv, writes to figures/:
   fig_rates.png        arrival rate by map kind with 95% Wilson intervals
@@ -148,7 +149,12 @@ def load(name):
 
 
 def main():
-    os.makedirs(OUT, exist_ok=True)
+    global RESULTS
+    out = OUT
+    if "--v2" in sys.argv[1:]:
+        RESULTS = os.path.join(RESULTS, "v2")
+        out = os.path.join(OUT, "v2")
+    os.makedirs(out, exist_ok=True)
     main_rows, sweep_rows = load("main.csv"), load("sweep.csv")
     jobs = (("fig_rates.png", lambda: fig_rates(main_rows)),
             ("fig_sweep.png", lambda: fig_sweep(sweep_rows)),
@@ -157,7 +163,7 @@ def main():
     for name, make in jobs:
         fig = make()
         fig.tight_layout()
-        fig.savefig(os.path.join(OUT, name), dpi=140)
+        fig.savefig(os.path.join(out, name), dpi=140)
         plt.close(fig)
         print(name)
 

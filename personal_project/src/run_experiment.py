@@ -4,9 +4,13 @@ Usage (from personal_project/):
 
     python src/run_experiment.py --set eval --out results/main.csv
     python src/run_experiment.py --set eval --out results/timing.csv --timing
+    python src/run_experiment.py --set eval2 --out results/v2/main.csv
 
---set     tune | eval   (required; eval = the 300-per-kind evaluation seeds,
-                          run only after every parameter is frozen)
+--set     tune | eval | eval2   (required; the evaluation sets have 300 seeds
+          per kind, run only after every parameter is frozen)
+          eval  = version 1: seeds 1000~1299 with algo_dwa.DWA
+          eval2 = version 2: seeds 3000~3299 with algo_dwa2.DWA2
+          tune  = tuning seeds with DWA2, for smoke tests
 --limit N               use only the first N seeds per kind (smoke tests)
 --timing                instead of the main run, time a fixed random subset
                         of maps (TIMING_MAPS) by running each algorithm
@@ -34,6 +38,7 @@ import sim
 from algo_apf import APF
 from algo_bug2 import Bug2
 from algo_dwa import DWA
+from algo_dwa2 import DWA2
 
 ALGOS = {"APF": APF, "Bug2": Bug2, "DWA": DWA}
 SHUFFLE_SEED = 2026
@@ -45,7 +50,8 @@ TIMING_FIELDS = ["set", "kind", "seed", "algo", "repeats", "median_compute_time"
 
 
 def seeds_for(which, limit):
-    seeds = list(mapgen.TUNE_SEEDS if which == "tune" else mapgen.EVAL_SEEDS)
+    seeds = list({"tune": mapgen.TUNE_SEEDS, "eval": mapgen.EVAL_SEEDS,
+                  "eval2": mapgen.EVAL2_SEEDS}[which])
     return seeds[:limit] if limit else seeds
 
 
@@ -144,11 +150,13 @@ def run_timing(args):
 def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--set", choices=("tune", "eval"), required=True)
+    p.add_argument("--set", choices=("tune", "eval", "eval2"), required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--limit", type=int, default=0)
     p.add_argument("--timing", action="store_true")
     args = p.parse_args()
+    ALGOS["DWA"] = DWA if args.set == "eval" else DWA2
+    print(f"set={args.set} DWA class={ALGOS['DWA'].__name__}", flush=True)
     (run_timing if args.timing else run_main)(args)
 
 
