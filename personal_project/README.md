@@ -55,7 +55,7 @@ tests/test_summarize.py   요약 통계 함수 테스트
 python -m unittest discover -s tests -v
 ```
 
-34개 테스트가 모두 `ok`여야 한다. 수 초 걸린다.
+35개 테스트가 모두 `ok`여야 한다. 수 초 걸린다.
 
 ### 2. 지도 생성 확인
 
@@ -141,7 +141,12 @@ python src/run_experiment.py --set tune --limit 3 --out smoke.csv
 python src/summarize.py smoke.csv
 ```
 
-(위 시험은 약 10초 걸린다. 평가 시드 전체 소요 시간은 아직 재 보지 않았다.)
+(위 시험은 약 10초 걸린다.)
+
+평가 시드 전체(지도 900개, 2682회 실행)는 우리 환경(Intel Core Ultra 5 125H, Python 3.13.5, 프로세스 1개)에서
+본실험 약 18분, 타이밍 약 3분 걸렸다. 저장소의 `results/`에는 그 결과(`main.csv`, `timing.csv`, `summary.md`)가
+들어 있다. **처음부터 다시 만들려면 먼저 `results/` 폴더를 지우거나 다른 `--out` 경로를 쓴다.** 이미 CSV에 있는
+실행은 건너뛰기 때문이다. 도착·충돌·거리·스텝은 같은 값이 나오고 계산 시간만 환경에 따라 달라진다.
 
 ## 설정값
 
