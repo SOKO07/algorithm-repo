@@ -31,7 +31,10 @@ src/algo_apf.py        인공 포텐셜 필드 (APF)
 src/tune_apf.py        APF 파라미터 탐색 (튜닝 시드만 사용)
 src/algo_bug2.py       Bug2 (연속 공간)
 src/tune_bug2.py       Bug2 파라미터 탐색 (튜닝 시드만 사용)
-src/algo_dwa.py        동적 창 접근법 (DWA)
+src/algo_dwa.py        동적 창 접근법 (DWA) v1
+src/algo_dwa2.py       DWA v2 (막혔을 때 정지하는 결함 수정)
+src/compare_dwa_fix.py      수정안 비교 (튜닝 시드)
+src/compare_dwa_versions.py 같은 지도에서 v1·v2 비교
 src/tune_dwa.py        DWA 파라미터 탐색 (튜닝 시드만 사용, 병렬)
 src/plot_traj.py       대표 궤적 그림 생성 (matplotlib 필요)
 src/reference.py       A* 기준 최단 경로 길이 (비교 대상 아님, 자 역할)
@@ -39,6 +42,9 @@ src/run_experiment.py  본실험 실행기 (이어 돌리기, 타이밍 모드)
 src/summarize.py       결과 CSV 요약 (Wilson 구간, McNemar)
 src/run_sweep.py       난이도 스윕 (cluttered 장애물 수 20~60)
 src/plot_results.py    본실험·스윕 그래프 (matplotlib 필요)
+src/analyze_failures.py  타임아웃 원인 진단
+src/build_demo.py      실패 사례 애니메이션 HTML 생성 (demo_template.html 사용)
+demo/failure_cases.html  실패 사례 데모 (브라우저로 열기)
 results/               본실험·타이밍·스윕 CSV와 요약
 figures/               생성된 그림 (fig_wall.png, fig_traj_*.png)
 src/check_straight.py  직진 더미를 평가 시드에서 돌려 보는 점검 스크립트
@@ -46,6 +52,7 @@ tests/test_sim.py      시뮬레이터 단위 테스트
 tests/test_apf.py      APF 단위 테스트
 tests/test_bug2.py     Bug2 단위 테스트
 tests/test_dwa.py      DWA 단위 테스트
+tests/test_dwa2.py     DWA v2 단위 테스트
 tests/test_reference.py   A* 기준선 테스트
 tests/test_summarize.py   요약 통계 함수 테스트
 tests/test_sweep.py       스윕 시드 분리·지도 수 테스트
@@ -59,7 +66,7 @@ tests/test_sweep.py       스윕 시드 분리·지도 수 테스트
 python -m unittest discover -s tests -v
 ```
 
-37개 테스트가 모두 `ok`여야 한다. 수 초 걸린다.
+41개 테스트가 모두 `ok`여야 한다. 수 초 걸린다.
 
 ### 2. 지도 생성 확인
 
@@ -169,6 +176,64 @@ python src/plot_results.py
 
 `results/main.csv`와 `results/sweep.csv`를 읽어 `figures/`에 `fig_rates.png`, `fig_sweep.png`, `fig_cost.png`,
 `fig_path_ratio.png`를 만든다. matplotlib이 필요하다.
+
+### 11. 실패 사례 진단
+
+```bash
+python src/analyze_failures.py
+```
+
+`results/main.csv`의 타임아웃을 모두 다시 실행해 `results/failures.csv`, `detours.csv`, `failures.md`를 만든다.
+워커 4개(`WORKERS`)로 병렬 실행하며 우리 환경에서 약 11분 걸렸다.
+
+### 12. 실패 사례 데모
+
+**보기만 하려면** `demo/failure_cases.html`을 브라우저로 연다. 설치나 서버가 필요 없다. 위의 사례 버튼을 고르고
+`재생`을 누르거나 막대를 끌어 스텝을 옮긴다.
+
+다시 만들려면 (11번 결과가 필요하다, 약 10초):
+
+```bash
+python src/build_demo.py
+```
+
+### 13. 버전 2 (DWA 결함 수정) 재현
+
+위 8~12번은 버전 1이다. 버전 2는 DWA만 `algo_dwa2.py`로 바꾸고 새 지도(평가 시드 3000~3299, 스윕 시드 4000~)를
+쓴다. 순서대로 실행한다. 이미 있는 CSV는 이어 돌리므로, 처음부터 다시 만들려면 `results/v2/`를 지우거나 다른 경로를
+쓴다. 괄호는 우리 환경에서 걸린 시간이다.
+
+```bash
+python src/compare_dwa_fix.py
+```
+
+튜닝 시드에서 v1과 두 수정안을 비교한다 (워커 4개, 약 4분).
+
+```bash
+python src/tune_dwa.py --v2
+```
+
+수정판을 재튜닝한다 (워커 4개, 약 52분). 확정값은 v1과 같다.
+
+```bash
+python src/run_experiment.py --set eval2 --out results/v2/main.csv
+python src/run_experiment.py --set eval2 --out results/v2/timing.csv --timing
+python src/run_sweep.py --v2 --out results/v2/sweep.csv
+python src/summarize.py results/v2/main.csv --timing results/v2/timing.csv --md results/v2/summary.md
+```
+
+본실험 약 20분, 타이밍 약 3분, 스윕 약 3분 (프로세스 1개).
+
+```bash
+python src/analyze_failures.py --v2
+python src/compare_dwa_versions.py
+python src/compare_dwa_versions.py --on-v1
+python src/plot_results.py --v2
+python src/build_demo.py --v2
+```
+
+실패 분석 약 9분, v1·v2 비교 약 6분(새 지도), `--on-v1`(원래 지도) 약 8분 (모두 워커 4개). `--on-v1`은
+`results/main.csv`(8번 결과)를 읽어 `results/dwa_v2_on_v1_maps.csv`, `.md`를 만든다. 그림은 `figures/v2/`, 데모는 `demo/failure_cases_v2.html`.
 
 ## 설정값
 

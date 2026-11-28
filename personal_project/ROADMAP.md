@@ -42,7 +42,9 @@
 - [x] 난이도 스윕 실행 (`run_sweep.py`, 장애물 20~60, `results/sweep.csv`)
 - [x] (준비 완료) 요약 스크립트 `summarize.py` (도착·충돌률, Wilson 구간, McNemar, 경로 품질)
 - [x] 결과 그래프 (`plot_results.py`, `figures/`)
-- [ ] 실패 사례 분석, 실패 궤적 캡처
+- [x] 실패 사례 분석 (`analyze_failures.py`), 실패 사례 데모 (`demo/failure_cases.html`)
+- [x] DWA 정지 결함 수정(v2)과 새 평가 시드(3000~3299) 재실험, v1 결과도 함께 보고 (11/28, `results/v2/`)
+- [ ] 보고서용 실패 궤적 캡처 선정
 
 ### 4주차 (12/5~12/13): 보고서와 제출
 - [ ] 12/5~12/9 보고서 작성 (AI 사용 내역·출처 포함)
